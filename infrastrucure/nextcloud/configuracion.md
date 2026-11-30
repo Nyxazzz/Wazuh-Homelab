@@ -277,4 +277,19 @@ Como no queremos que nuestro almacenamiento se descontrole de un momento a otro,
 ### Limitar las descargas de enlaces públicos
 Para hacer esto, podremos aprovechar uno de los plugins que teneos instalado, llamado **Files Download Limit**, el cual nos permite establaecer un limite de descargas de un archivo compartido publicamente.
 
-Al darle al boton **compartir**, tendremos que darle al boton de **Crear un enlace publico**
+Al darle al boton **compartir**, tendremos que darle al boton de **Crear un enlace público**. Esta opcion permite compart un archvo con personas externas sin necesidad de crearles una cuenta ni dar acceso al servidor.
+
+## Protección de archivos temporales y versiones.
+El objetivo de este apartado es evtar que los archivos temporales y versiones antiguas del servicio permanezcan almacenados indefinidamente. Si mantenemos esto, habra un consumo de almacenamiento que subira proporcionalmente con el tiempo, además que seguiremos conservando información que ya no es relevante ni necesaria.
+
+Esta configuración será en el archivo de configuración del servidor (**config.php**). Tendremos que añadir las siguientes lineas al final de dicho archivo.
+
+```bash
+`versions_retention_obligation` => '30,30',
+`trashbin_retention_obligation` => '30,30',
+```
+Estas dos configuraciones establecen un tiempo de conservación tanto de las versiones antiguas como los archivos temporales eliminados de 30 dias.
+
+#### IMPORTANTE
+No elimina inmediatamente los archivos. Ne
+
