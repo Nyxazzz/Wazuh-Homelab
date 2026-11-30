@@ -7,7 +7,7 @@ Esto documento es importante que se mire después de haber mirado el documento *
 
 Hay que tener en cuenta una cosa, si se han seguido los pasos de la instalacion, sabremos que Nextcloud se inicia en el puerto 8080 del servidor en el que esta alojado.
 
-Esto significa que las cabeceras HTTP las esta sirviendo apache, no directamente Nextcloud.
+Esto significa que las cabeceras HTTP las esta sirviendo Apache, no directamente Nextcloud.
 
 Nextcloud tiene algunas configuraciones de seguridad propias que afectan a las respuestas HTTP, que las genera mediante su configuración.
 
@@ -291,5 +291,44 @@ Esta configuración será en el archivo de configuración del servidor (**config
 Estas dos configuraciones establecen un tiempo de conservación tanto de las versiones antiguas como los archivos temporales eliminados de 30 dias.
 
 #### IMPORTANTE
-No elimina inmediatamente los archivos. Ne
+No elimina inmediatamente los archivos. Este servicio los limpia mediante tareas de mantenimiento.
+
+## Actualizaciones y mantenimiento.
+Una forma para aumentar considerablemente la estabilidad y la vulneración de nuestro servicio es mantener Nextcloud actualizado. Asi evitaremos vulnerabilidades conocidas y reduciremos riesgos derivados de versiones obsoletas.
+
+Esta configuración se hará mediante la línea de comandos con el siguiente:
+```bash
+docker exec -u www-data nextcloud php occ config:system:set upgrade.disable-web --type=boolean --value=true
+```
+
+Este comando lo que hace ese ejecutar un comando docker con el usuario del servidor web al contenedor indicado.
+**(docker exec -u www-data nextcloud)**
+
+Ejecuta la herramienta de administracion por consola de este servicio y modifica un parámetro de configuracion, que en este caso es el que controla el actualizador web.
+**(php occ config:system:set upgrade.disable-web)**
+
+Indica que el valor sera booleano y que desactiva el actualizador web.
+**(--type=boolean --value=true)**
+
+Al utilizar **Docker**, queremos que las actualizaciones se gestionen desde el servidor, haciendo un control de versiones, los cambios y las posibles incompatibilidades.
+
+Asi evitamos actulizar el servicio desde la propia interfaz y perder el control sobre el entorno que hemos desplegado.
+
+## Logs y auditoria.
+
+En lo que más nos vamos a centrar en este laboratorio es en los **Logs**.
+En este apartado tendremos en cuenta registrar y supervisar la actividad del servicio para poder identificar accesos no deseados, errores y posibles incidentes de seguridad.
+También prepararemos el entorno para la futura integración con **Wazuh**.
+
+### Activar el registro de la actividad
+
+Entraremos en nuestro archivo de configuración y añadimos/modificaremos las sigueintes líneas:
+```bash
+'log_type' => 'file', // Guarda los registros en un archivo
+'loglevel' => 2, //Establece el nivel de registro. 2 corresponde a advertencias
+'logfile' => '/var/www/html/data/nextcloud.log', // Define dónde se guarda el archivo de logs
+'log_rotate_size' => 104857600, // Establece un máximo de 100MB antes de rotar el registro
+```
+Elegimos el nivel **2** para registrar advertencias y errores relevantes sin acumular tantos registros informativos
+
 
