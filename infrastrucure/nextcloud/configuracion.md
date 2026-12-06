@@ -329,6 +329,19 @@ Entraremos en nuestro archivo de configuración y añadimos/modificaremos las si
 'logfile' => '/var/www/html/data/nextcloud.log', // Define dónde se guarda el archivo de logs
 'log_rotate_size' => 104857600, // Establece un máximo de 100MB antes de rotar el registro
 ```
-Elegimos el nivel **2** para registrar advertencias y errores relevantes sin acumular tantos registros informativos
+Elegimos el nivel **2** para registrar advertencias y errores relevantes sin acumular tantos registros informativos.
+
+# Conclusión Final.
+
+Si se ha realizado todo bien en todos los apartados anteriores, oficialmente se ha completado el proceso de securización de Nextcloud mediante la aplicación de diferentes medidas de hardening orientadas a reforzar la protección de la información, controlar los accesos y reducir la superficie de ataque.
+
+Entre las medidas implementadas destacan la configuración de políticas de contraseñas, autenticación multifactor, protección contra ataques de fuerza bruta, control de sesiones, restricciones en la compartición de archivos y gestión de registros de actividad.
+
+También se han establecido medidas de mantenimiento y control de actualizaciones, así como ajustes en los límites de subida y conservación de archivos.
+
+Con estas actuaciones, Nextcloud dispone de una configuración de seguridad reforzada y preparada para integrarse con Wazuh, permitiendo centralizar y analizar sus eventos de seguridad.
+
+**Estado:** Proceso de hardening completado.
+
 
 
