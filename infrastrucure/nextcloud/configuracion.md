@@ -1,17 +1,39 @@
-# CONFIGURACIÓN/HARDENING DE NEXTCLOUD
-Este documento consisitirá en los cambios, modificaciones, eliminaciones y añadidos que le haremos frente a la versión por defecto que nos entrega Nextcloud.
+# 🔒 CONFIGURACIÓN / HARDENING DE NEXTCLOUD
 
-Esto documento es importante que se mire después de haber mirado el documento **instalación.md**
+Este documento recoge los cambios, modificaciones, eliminaciones y añadidos que le haremos a la versión por defecto que nos entrega Nextcloud.
 
-## Cabeceras de seguridad
+> 📌 **Importante:** este documento debe consultarse **después** de haber revisado el documento **[instalación.md](instalación.md)**.
 
-Hay que tener en cuenta una cosa, si se han seguido los pasos de la instalacion, sabremos que Nextcloud se inicia en el puerto 8080 del servidor en el que esta alojado.
+---
 
-Esto significa que las cabeceras HTTP las esta sirviendo Apache, no directamente Nextcloud.
+## 📑 Índice
 
-Nextcloud tiene algunas configuraciones de seguridad propias que afectan a las respuestas HTTP, que las genera mediante su configuración.
+1. [Cabeceras de seguridad](#1--cabeceras-de-seguridad)
+2. [Permisos y protección de archivos](#2--permisos-y-protección-de-archivos)
+3. [Configuración de PHP](#3--configuración-de-php)
+4. [Aplicaciones de Nextcloud](#4--aplicaciones-de-nextcloud)
+5. [Política de contraseñas](#5--política-de-contraseñas)
+6. [Protección contra fuerza bruta](#6--protección-contra-fuerza-bruta)
+7. [Autenticación de dos factores (2FA)](#7--autenticación-de-dos-factores-2fa)
+8. [Sesiones y cookies](#8--sesiones-y-cookies)
+9. [Configuración de archivos compartidos](#9--configuración-de-archivos-compartidos)
+10. [Control de subidas y descargas](#10--control-de-subidas-y-descargas)
+11. [Protección de archivos temporales y versiones](#11--protección-de-archivos-temporales-y-versiones)
+12. [Actualizaciones y mantenimiento](#12--actualizaciones-y-mantenimiento)
+13. [Logs y auditoría](#13--logs-y-auditoría)
+14. [Conclusión final](#-conclusión-final)
 
-Para comprobarlas, haremos un curl a la direccion de nextcloud y veremos las cabeceras que tiene
+---
+
+## 1. 🧾 Cabeceras de seguridad
+
+Hay que tener en cuenta una cosa: si se han seguido los pasos de la instalación, sabremos que Nextcloud se inicia en el puerto **8080** del servidor en el que está alojado.
+
+Esto significa que las cabeceras HTTP las está sirviendo **Apache**, no directamente Nextcloud.
+
+Nextcloud tiene algunas configuraciones de seguridad propias que afectan a las respuestas HTTP, y que genera mediante su configuración.
+
+Para comprobarlas, haremos un `curl` a la dirección de Nextcloud y veremos las cabeceras que tiene:
 
 ```bash
 curl -I http://192.168.1.10:8080
@@ -35,42 +57,52 @@ Set-Cookie: ocqhz3t1fqaz=f8242f6db422fdb6aa8a7657976dfdfb; path=/; HttpOnly; Sam
 Location: http://192.168.1.10:8080/login
 Content-Type: text/html; charset=UTF-8
 ```
-Posteriormente, despues de los cambios, veremos las modificaciones que han ocurrido en estas cabeceras.
 
-## Permisos y protección de archivos.
+Posteriormente, después de los cambios, veremos las modificaciones que han ocurrido en estas cabeceras.
+
+---
+
+## 2. 📁 Permisos y protección de archivos
+
 En este apartado queremos evitar que los archivos internos de Nextcloud puedan ser modificados o expuestos de forma indebida.
 
-Como no queremos cambiar el propietario y permisos de Nextlcoud a ciegas, vamos a proteger las carpetas:
-```bash
+Como no queremos cambiar el propietario y los permisos de Nextcloud a ciegas, vamos a proteger las carpetas:
+
+```text
 config/ (IMPORTANTE)
 custom-apps/
 data/
 ```
-Los objetivos que queremos con la protección de estos archivos es:
 
-- El contenedor pueda **leer/escribir** lo que Nextcloud necesita
-- Los usuario no puedan acceder directamente mediante HTTP
-- **Config.php** no sea descargable desde el navegador
+Los objetivos que buscamos con la protección de estos archivos son:
 
-Para hacer una prueba, haremos un curl a los directorios, que realmente no debería de detectarse por la seguridad del servicio.
+- ✅ Que el contenedor pueda **leer/escribir** lo que Nextcloud necesita.
+- ✅ Que los usuarios no puedan acceder directamente mediante HTTP.
+- ✅ Que **config.php** no sea descargable desde el navegador.
+
+Para hacer una prueba, haremos un `curl` a los directorios, que realmente no deberían ser accesibles gracias a la seguridad del servicio:
 
 ```bash
 curl -i 192.168.1.10:8080/config/config.php
 HTTP/1.1 404 Not Found
 Date: Wed, 19 Aug 2026 21:30:14 GMT
 
- curl -i 192.168.1.10:8080/data
+curl -i 192.168.1.10:8080/data
 HTTP/1.1 404 Not Found
 Date: Wed, 19 Aug 2026 21:29:16 GMT
 ```
-Ya viendo estos resultados, vemos que el propio Nextcloud filtra estas páginas haciendo que no se expongan. Esto hace que nos ahorremos una parte de configuración en el archivo **config.php**
 
-## Configuración de PHP.
-Toda la configuración relacionada con el propio **Nextcloud** depende PHP, entonces vamos a revisar configuraciones que afecten a la seguridad o disponibidad.
+Viendo estos resultados, comprobamos que el propio Nextcloud filtra estas páginas, haciendo que no se expongan. Esto hace que nos ahorremos una parte de la configuración en el archivo **config.php**.
+
+---
+
+## 3. 🐘 Configuración de PHP
+
+Toda la configuración relacionada con el propio **Nextcloud** depende de PHP, así que vamos a revisar las configuraciones que afecten a la seguridad o a la disponibilidad.
 
 Lo que principalmente vamos a configurar es:
 
-```bash
+```text
 memory_limit
 upload_max_filesize
 post_max_size
@@ -78,14 +110,17 @@ max_execution_time
 
 Junto a algunas funciones de PHP
 ```
-Lo que buscamos con cada configuración de esos parámetros es:
 
-**memory_limit**: Suficiente para Nextloud, sin que sea excesiva.
-**upload_max_filesize**: Limita razonable para la subida de archivos.
-**post_max_size**: Debe ser +-= upload_max_size
-**max_execution_time**: Evitar procesos PHP innecesarios.
+Lo que buscamos con cada uno de esos parámetros es:
 
-Para saber los parámetos actuales de las configuraciones mencionadas, usaremos el siguiente comando:
+| Parámetro | Objetivo |
+|---|---|
+| `memory_limit` | Suficiente para Nextcloud, sin que sea excesiva. |
+| `upload_max_filesize` | Límite razonable para la subida de archivos. |
+| `post_max_size` | Debe ser aproximadamente igual a `upload_max_filesize`. |
+| `max_execution_time` | Evitar procesos PHP innecesarios. |
+
+Para conocer los valores actuales de los parámetros mencionados, usaremos el siguiente comando:
 
 ```bash
 docker exec nextcloud php -i | grep -E "memory_limit|upload_max_filesize|post_max_size|max_execution_time"
@@ -95,99 +130,118 @@ memory_limit => 512M => 512M
 post_max_size => 512M => 512M
 upload_max_filesize => 512M => 512M
 ```
-Al ser una máquina pequeña y teniendo en cuenta los componentes virtuales que tenemos, esos datos por defecto estan bien y de momento no hace falta cambiarlos.
 
-## Aplicaciones de Nextcloud
-Al insalar Nextcloud, por defecto viene con aplicaciones instaladas que muchas de ellas podemos prescindir al no ser necesarias.
+> ℹ️ Al ser una máquina pequeña, y teniendo en cuenta los recursos virtuales de los que disponemos, estos valores por defecto son adecuados y, de momento, no hace falta cambiarlos.
 
-En este caso, las aplicaciones por defecto que se nos instalaron son:
+---
 
-```bash
-Activity 
+## 4. 🧩 Aplicaciones de Nextcloud
+
+Al instalar Nextcloud, por defecto vienen instaladas aplicaciones de las que, en muchos casos, podemos prescindir al no ser necesarias.
+
+En este caso, las aplicaciones que se instalaron por defecto son:
+
+```text
+Activity
 AppAPI
-Auditing / Logging 
-Brute-force settings 
+Auditing / Logging
+Brute-force settings
 Collaborative tags
-Comments 
-Contacts Interaction 
+Comments
+Contacts Interaction
 Dashboard
-Default Encryption Module 	
-Deleted files 	
-External storage support		
+Default Encryption Module
+Deleted files
+External storage support
 Federation
-File reminders 
-File sharing 
+File reminders
+File sharing
 Files download limit
 First run wizard
-LDAP user and group backend 
+LDAP user and group backend
 Log Reader
-Monitoring 
-Nextcloud Webhook Support 
-Nextcloud announcements 
+Monitoring
+Nextcloud Webhook Support
+Nextcloud announcements
 Notifications
-Office 	
-PDF viewer 
-Password policy 
-Photos 
-Privacy 
-Recommendations 
+Office
+PDF viewer
+Password policy
+Photos
+Privacy
+Recommendations
 Share by mail
 Support
-Suspicious Login 
-Teams 
-Temporary files lock 	
+Suspicious Login
+Teams
+Temporary files lock
 Text
 Two-Factor Authentication via Nextcloud notification
-Two-Factor TOTP Provider	
-Update notification	
+Two-Factor TOTP Provider
+Update notification
 Usage survey
-User status 
-Versions 
+User status
+Versions
 Weather status
 ```
-De las que vamos a prescindir y a desinstalar son:
 
-- **AppAPI**: Añade infraestructura para aplicaciones externas. No es necesario para un Nextcloud básico.
-- **Contacts Interaction**: Funcionalidad adicional que no se necesita para almacenamiento.
-- **Federation**: Permite conectar Nextcloud con otros servidores. No es necesario en este caso
-- **LDAP user and group backend**: Solo necesario si se va a utilizar LDAP/AD.
-- **Nextcloud Webhook Support**: No necesario para el laboratorio inicial.
-- **Office**: Solo si no se va a utilizar edición de documentos online.
-- **Recommendations**: Funcionalidad adicional.
-- **Share by mail**: Si no se va a compartir archivos mediante correo.
-- **Teams**: No necesario para almacenamiento básico.
-- **Weather status**:Completamente prescindible.
-- **Usage survey**: Telemetría/estadísticas que no necesitas.
-- **Sources**: Si no se utiliza las funcionalidades que dependen de ella.
+Las aplicaciones de las que vamos a prescindir y que vamos a desinstalar son:
 
-## Política de contraseñas.
-Hemos visto que una de las aplicaciones que tenemos instaladas es **Password Policy**, asi que vamos a aprovecharla.
+| Aplicación | Motivo |
+|---|---|
+| **AppAPI** | Añade infraestructura para aplicaciones externas. No es necesaria para un Nextcloud básico. |
+| **Contacts Interaction** | Funcionalidad adicional que no se necesita para almacenamiento. |
+| **Federation** | Permite conectar Nextcloud con otros servidores. No es necesaria en este caso. |
+| **LDAP user and group backend** | Solo es necesaria si se va a utilizar LDAP/AD. |
+| **Nextcloud Webhook Support** | No es necesaria para el laboratorio inicial. |
+| **Office** | Solo si no se va a utilizar la edición de documentos online. |
+| **Recommendations** | Funcionalidad adicional. |
+| **Share by mail** | Si no se van a compartir archivos mediante correo. |
+| **Teams** | No es necesaria para almacenamiento básico. |
+| **Weather status** | Completamente prescindible. |
+| **Usage survey** | Telemetría/estadísticas que no necesitas. |
+| **Sources** | Si no se utilizan las funcionalidades que dependen de ella. |
 
-Lo que vamos a hacer con esto es ajustar ciertas características que debe de tener la contraseña de los usuarios para asegurar la seguridad de los mismo.
-Con esto vamos a conseguir **evitar contraseñas débiles**.
+---
 
-Vamos a configurar como mínimo:
+## 5. 🔑 Política de contraseñas
 
-- Longitud mínima: **12 caracteres**.
-- Exigir **mayúsculas.**
-- Exigir **minúsculas.**
-- Exigir **números.**
-- Exigir **caracteres especiales**.
-- Impedir contraseñas **demasiado comunes**.
+Hemos visto que una de las aplicaciones que tenemos instaladas es **Password Policy**, así que vamos a aprovecharla.
 
-Para hacer estos ajustes tendremos que ir a Nextcloud e ir a **Configuración de Administración** - **Seguridad** - **Política de contraseñas** y ahi asignaremos los ajustes mencionados.
+Con ella vamos a ajustar ciertas características que deben cumplir las contraseñas de los usuarios para garantizar su seguridad. Así conseguiremos **evitar contraseñas débiles**.
 
-### EXTRA
-Una de las opciones que tambien podemos implementar es la **Comprobación de contraseñas filtradas en haveibeenpwned.com.**
-Esto funciona comprobando el hash de los primero 5 caracteres de la contraseña y comprobando ese mismo hash en la base de datos de haveibeenpwned.
+Vamos a configurar, como mínimo:
 
+- 🔢 Longitud mínima: **12 caracteres**.
+- 🔠 Exigir **mayúsculas**.
+- 🔡 Exigir **minúsculas**.
+- 🔢 Exigir **números**.
+- 🔣 Exigir **caracteres especiales**.
+- 🚫 Impedir contraseñas **demasiado comunes**.
 
-## Protección contra fuerza bruta.
-En este apartado usaremos la aplicación **Brute-Force Settings**.
-Nextcloud detecta mútlples intentos de autenticación fallidos y aplica una limitación para dificultar ataques de fuerza bruta  contra las cuentas
+Para hacer estos ajustes, iremos en Nextcloud a:
+
+> **Configuración de administración** → **Seguridad** → **Política de contraseñas**
+
+y ahí asignaremos los ajustes mencionados.
+
+### ➕ Extra
+
+Una de las opciones que también podemos implementar es la **Comprobación de contraseñas filtradas en haveibeenpwned.com**.
+
+Esto funciona comprobando el hash de los primeros 5 caracteres de la contraseña y comprobando ese mismo hash en la base de datos de haveibeenpwned.
+
+---
+
+## 6. 🛡️ Protección contra fuerza bruta
+
+En este apartado usaremos la aplicación **Brute-force settings**.
+
+Nextcloud detecta múltiples intentos de autenticación fallidos y aplica una limitación para dificultar los ataques de fuerza bruta contra las cuentas.
 
 La idea de la configuración de esta aplicación es:
-```bash
+
+```text
 Intentos de login
        ↓
 Muchos fallos
@@ -198,13 +252,20 @@ Limitación temporal
        ↓
 Ataque ralentizado
 ```
-Entraremos en **Configuración de Administración** - **Seguridad** - **Listas de permitidos de la Fuerza Bruta** y habilitaremos la opción.
-La sección de abajo de esta, tenemos la opcion de habilitar una whitelist de IPs con comentarios para identificarlas, cosa que de momento no será necesaria.
 
-### EXTRA
-Esta ultima opcion que hemos habilitado, nos será muy útil para poder identificar ataques de fuerza bruta en nuestro Wazuh cuando esté configurado, teniendo una ruta parecida a:
+Entraremos en:
 
-```bash
+> **Configuración de administración** → **Seguridad** → **Listas de permitidos de la fuerza bruta**
+
+y habilitaremos la opción.
+
+En la sección inferior tenemos la opción de habilitar una *whitelist* de IPs con comentarios para identificarlas, algo que de momento no será necesario.
+
+### ➕ Extra
+
+Esta última opción que hemos habilitado nos será muy útil para poder identificar ataques de fuerza bruta en nuestro **Wazuh** cuando esté configurado, siguiendo una ruta parecida a:
+
+```text
 Múltiples intentos de login
  ↓
 Nextcloud
@@ -218,130 +279,166 @@ Wazuh
 Alerta
 ```
 
-Asi a parte de la protección estar activada, podremos ver que tendremos evidencias de lo que wazuh puede detectar.
+Así, además de tener la protección activada, dispondremos de evidencias de lo que Wazuh puede detectar.
 
-## Autenticación de dos factores (2FA)
-Este apartado habla de que los usuarios tendrán que hacer uso de un codigo temporal cuando quieran iniciar sesión.
+---
 
-Al tener 2 aplicaciones que hagan esto (**Two-Factor Authentication via Nextcloud notification** y **Two-Factor TOTP Provide**), en estecaso usaremos TOTP, que son códigos temporales generados por una aplicación de autenticación
+## 7. 📱 Autenticación de dos factores (2FA)
 
-Para habilitar esta opción, tendremos que irnos al mismo apartado en los ultimos apartados anteriores y habilitar **Autenticación de dos factores**.
+Con este apartado, los usuarios tendrán que introducir un código temporal cuando quieran iniciar sesión.
 
-Una vez activo, podremos especificar en que grupos de usuarios esta activado esta opción
+Al tener dos aplicaciones que hacen esto (**Two-Factor Authentication via Nextcloud notification** y **Two-Factor TOTP Provider**), en este caso usaremos **TOTP**, que son códigos temporales generados por una aplicación de autenticación.
 
-Una cosa que también podremos añadir como protección de la cuenta de administrador es ponerle codigo OTP mediante una aplicacion es de autenticación escaneando un QR.
-Para habilitarlo, iremos a **Configuraciones de administración** - **Personal** - **Seguridad** - **TOTP (Authenticator app)** y crear codigos de respaldo.
+Para habilitar esta opción, tendremos que ir al mismo apartado que en las secciones anteriores y habilitar **Autenticación de dos factores**.
 
-## Sesiones y cookies.
-Queremos que las cookies de sesión de Nextcloud tengan restricciones para dificultar que puedan ser utilizados en contextos no deseados.
+Una vez activa, podremos especificar en qué grupos de usuarios está activada esta opción.
+
+Otra protección que también podemos añadir a la cuenta de administrador es un código OTP mediante una aplicación de autenticación, escaneando un código QR. Para habilitarlo, iremos a:
+
+> **Configuración de administración** → **Personal** → **Seguridad** → **TOTP (Authenticator app)**
+
+y crearemos los códigos de respaldo.
+
+---
+
+## 8. 🍪 Sesiones y cookies
+
+Queremos que las cookies de sesión de Nextcloud tengan restricciones para dificultar que puedan ser utilizadas en contextos no deseados.
 
 De todas las opciones, las de vital importancia son:
 
-**secure**: la coolie solo envia mediante HTTPS.
-**httponly**: JavaScript no puede acceder a la cookie.
-**samesite**: Limita el envío de cookies en peticiones **cross-site**
+| Opción | Función |
+|---|---|
+| `secure` | La cookie solo se envía mediante HTTPS. |
+| `httponly` | JavaScript no puede acceder a la cookie. |
+| `samesite` | Limita el envío de cookies en peticiones **cross-site**. |
 
-### IMPORTANTE.
-AL nosotros no tener un certificado SSL para poder obetener HTTPS en Nextcloud, debemos de dejar esa configuración de lado.
+> ⚠️ **Importante:** al no disponer de un certificado SSL para poder servir Nextcloud por HTTPS, debemos dejar esa configuración de lado.
 
-Para hacer las otras dos, tendremos que ir al archivo **config.php** y añadiremos los apartados **"sessiion_lifetime** y **session_keepalive**, asignando los siguientes valores:
+Para hacer las otras dos, tendremos que ir al archivo **config.php** y añadir los parámetros **`session_lifetime`** y **`session_keepalive`**, asignando los siguientes valores:
 
-```bash
+```php
 'session_lifetime' => 86400,
 'session_keepalive' => false,
 ```
 
-Esto hace que la duracion de las sessiones se limiten a 24 horas y evita manener activa una sesión simplemente porque el usuario sigue interactuando de manera indefinida.
+Esto hace que la duración de las sesiones se limite a **24 horas** y evita mantener activa una sesión de manera indefinida simplemente porque el usuario sigue interactuando.
 
-Hecho eso, ya solamente tendremos que reiniciar el servicio de docker.
+Hecho eso, solo tendremos que reiniciar el contenedor de Docker:
+
 ```bash
 sudo docker restart nextcloud
 ```
 
-## Configuración de archivos compartidos.
-En este apartado tendremos que reducir el riego de que un usuario pueda compartir archivos de manera muy abierta.
-En este caso, haremos que la compartición sea **por enlace**.
+---
 
-Tendremos ir a **Administración** - **Compartición** y buscaremos las opciones relacionadas con los enlaces públicos, haciendo que no permitan acceso sin contraseña, activando las casillas:
+## 9. 🔗 Configuración de archivos compartidos
 
-```bash
+En este apartado tenemos que reducir el riesgo de que un usuario pueda compartir archivos de manera demasiado abierta. En este caso, haremos que la compartición sea **por enlace**.
+
+Tendremos que ir a:
+
+> **Administración** → **Compartición**
+
+y buscar las opciones relacionadas con los enlaces públicos, haciendo que no permitan el acceso sin contraseña, activando las casillas:
+
+```text
 Pedir siempre la contraseña
 Forzar la protección por contraseña
-Establecer fecha de caducidad predeterminada para recurtsos compartidos por enlace o por correo electronico.
+Establecer fecha de caducidad predeterminada para recursos compartidos por enlace o por correo electrónico
 ```
 
+---
 
-## Control de Subidads y Descargas en Nextcloud
-Como no queremos que nuestro almacenamiento se descontrole de un momento a otro, poemos añadir configuraciones para evitar el uso abusivo del almcanemiento o de subir cantidades de informacion sin control.
+## 10. 📤 Control de subidas y descargas
+
+Como no queremos que nuestro almacenamiento se descontrole de un momento a otro, podemos añadir configuraciones para evitar el uso abusivo del almacenamiento o la subida de grandes cantidades de información sin control.
 
 ### Limitar las descargas de enlaces públicos
-Para hacer esto, podremos aprovechar uno de los plugins que teneos instalado, llamado **Files Download Limit**, el cual nos permite establaecer un limite de descargas de un archivo compartido publicamente.
 
-Al darle al boton **compartir**, tendremos que darle al boton de **Crear un enlace público**. Esta opcion permite compart un archvo con personas externas sin necesidad de crearles una cuenta ni dar acceso al servidor.
+Para ello, podemos aprovechar uno de los plugins que tenemos instalados, llamado **Files download limit**, el cual nos permite establecer un límite de descargas para un archivo compartido públicamente.
 
-## Protección de archivos temporales y versiones.
-El objetivo de este apartado es evtar que los archivos temporales y versiones antiguas del servicio permanezcan almacenados indefinidamente. Si mantenemos esto, habra un consumo de almacenamiento que subira proporcionalmente con el tiempo, además que seguiremos conservando información que ya no es relevante ni necesaria.
+Al pulsar el botón **Compartir**, tendremos que pulsar en **Crear un enlace público**. Esta opción permite compartir un archivo con personas externas sin necesidad de crearles una cuenta ni darles acceso al servidor.
 
-Esta configuración será en el archivo de configuración del servidor (**config.php**). Tendremos que añadir las siguientes lineas al final de dicho archivo.
+---
 
-```bash
-`versions_retention_obligation` => '30,30',
-`trashbin_retention_obligation` => '30,30',
+## 11. 🗂️ Protección de archivos temporales y versiones
+
+El objetivo de este apartado es evitar que los archivos temporales y las versiones antiguas permanezcan almacenados indefinidamente. Si los mantenemos, el consumo de almacenamiento irá aumentando con el tiempo, además de seguir conservando información que ya no es relevante ni necesaria.
+
+Esta configuración se realiza en el archivo de configuración del servidor (**config.php**). Tendremos que añadir las siguientes líneas al final de dicho archivo:
+
+```php
+'versions_retention_obligation' => '30,30',
+'trashbin_retention_obligation' => '30,30',
 ```
-Estas dos configuraciones establecen un tiempo de conservación tanto de las versiones antiguas como los archivos temporales eliminados de 30 dias.
 
-#### IMPORTANTE
-No elimina inmediatamente los archivos. Este servicio los limpia mediante tareas de mantenimiento.
+Estas dos configuraciones establecen un tiempo de conservación de **30 días**, tanto para las versiones antiguas como para los archivos eliminados.
 
-## Actualizaciones y mantenimiento.
-Una forma para aumentar considerablemente la estabilidad y la vulneración de nuestro servicio es mantener Nextcloud actualizado. Asi evitaremos vulnerabilidades conocidas y reduciremos riesgos derivados de versiones obsoletas.
+> ⚠️ **Importante:** los archivos no se eliminan inmediatamente. El servicio los limpia mediante tareas de mantenimiento.
 
-Esta configuración se hará mediante la línea de comandos con el siguiente:
+---
+
+## 12. 🔄 Actualizaciones y mantenimiento
+
+Una forma de aumentar considerablemente la estabilidad de nuestro servicio y reducir su exposición a vulnerabilidades es mantener Nextcloud actualizado. Así evitaremos vulnerabilidades conocidas y reduciremos los riesgos derivados de versiones obsoletas.
+
+Esta configuración se hará mediante la línea de comandos con el siguiente comando:
+
 ```bash
 docker exec -u www-data nextcloud php occ config:system:set upgrade.disable-web --type=boolean --value=true
 ```
 
-Este comando lo que hace ese ejecutar un comando docker con el usuario del servidor web al contenedor indicado.
-**(docker exec -u www-data nextcloud)**
+Desglose del comando:
 
-Ejecuta la herramienta de administracion por consola de este servicio y modifica un parámetro de configuracion, que en este caso es el que controla el actualizador web.
-**(php occ config:system:set upgrade.disable-web)**
+| Fragmento | Qué hace |
+|---|---|
+| `docker exec -u www-data nextcloud` | Ejecuta un comando en el contenedor indicado con el usuario del servidor web. |
+| `php occ config:system:set upgrade.disable-web` | Ejecuta la herramienta de administración por consola del servicio y modifica el parámetro que controla el actualizador web. |
+| `--type=boolean --value=true` | Indica que el valor será booleano y desactiva el actualizador web. |
 
-Indica que el valor sera booleano y que desactiva el actualizador web.
-**(--type=boolean --value=true)**
+Al utilizar **Docker**, queremos que las actualizaciones se gestionen desde el servidor, llevando un control de las versiones, los cambios y las posibles incompatibilidades.
 
-Al utilizar **Docker**, queremos que las actualizaciones se gestionen desde el servidor, haciendo un control de versiones, los cambios y las posibles incompatibilidades.
+Así evitamos actualizar el servicio desde la propia interfaz y perder el control sobre el entorno que hemos desplegado.
 
-Asi evitamos actulizar el servicio desde la propia interfaz y perder el control sobre el entorno que hemos desplegado.
+---
 
-## Logs y auditoria.
+## 13. 📜 Logs y auditoría
 
-En lo que más nos vamos a centrar en este laboratorio es en los **Logs**.
-En este apartado tendremos en cuenta registrar y supervisar la actividad del servicio para poder identificar accesos no deseados, errores y posibles incidentes de seguridad.
-También prepararemos el entorno para la futura integración con **Wazuh**.
+En lo que más nos vamos a centrar en este laboratorio es en los **logs**.
+
+En este apartado nos encargaremos de registrar y supervisar la actividad del servicio para poder identificar accesos no deseados, errores y posibles incidentes de seguridad. También prepararemos el entorno para la futura integración con **Wazuh**.
 
 ### Activar el registro de la actividad
 
-Entraremos en nuestro archivo de configuración y añadimos/modificaremos las sigueintes líneas:
-```bash
+Entraremos en nuestro archivo de configuración y añadiremos/modificaremos las siguientes líneas:
+
+```php
 'log_type' => 'file', // Guarda los registros en un archivo
-'loglevel' => 2, //Establece el nivel de registro. 2 corresponde a advertencias
+'loglevel' => 2, // Establece el nivel de registro. 2 corresponde a advertencias
 'logfile' => '/var/www/html/data/nextcloud.log', // Define dónde se guarda el archivo de logs
-'log_rotate_size' => 104857600, // Establece un máximo de 100MB antes de rotar el registro
+'log_rotate_size' => 104857600, // Establece un máximo de 100 MB antes de rotar el registro
 ```
+
 Elegimos el nivel **2** para registrar advertencias y errores relevantes sin acumular tantos registros informativos.
 
-# Conclusión Final.
+---
 
-Si se ha realizado todo bien en todos los apartados anteriores, oficialmente se ha completado el proceso de securización de Nextcloud mediante la aplicación de diferentes medidas de hardening orientadas a reforzar la protección de la información, controlar los accesos y reducir la superficie de ataque.
+# ✅ Conclusión final
 
-Entre las medidas implementadas destacan la configuración de políticas de contraseñas, autenticación multifactor, protección contra ataques de fuerza bruta, control de sesiones, restricciones en la compartición de archivos y gestión de registros de actividad.
+Si se han realizado correctamente todos los apartados anteriores, se habrá completado oficialmente el proceso de securización de Nextcloud mediante la aplicación de diferentes medidas de hardening orientadas a reforzar la protección de la información, controlar los accesos y reducir la superficie de ataque.
 
-También se han establecido medidas de mantenimiento y control de actualizaciones, así como ajustes en los límites de subida y conservación de archivos.
+Entre las medidas implementadas destacan:
 
-Con estas actuaciones, Nextcloud dispone de una configuración de seguridad reforzada y preparada para integrarse con Wazuh, permitiendo centralizar y analizar sus eventos de seguridad.
+- 🔑 Políticas de contraseñas.
+- 📱 Autenticación multifactor.
+- 🛡️ Protección contra ataques de fuerza bruta.
+- 🍪 Control de sesiones.
+- 🔗 Restricciones en la compartición de archivos.
+- 📜 Gestión de registros de actividad.
 
-**Estado:** Proceso de hardening completado.
+También se han establecido medidas de mantenimiento y control de actualizaciones, así como ajustes en los límites de subida y en la conservación de archivos.
 
+Con estas actuaciones, Nextcloud dispone de una configuración de seguridad reforzada y preparada para integrarse con **Wazuh**, permitiendo centralizar y analizar sus eventos de seguridad.
 
-
+> **Estado:** ✅ Proceso de hardening completado.
